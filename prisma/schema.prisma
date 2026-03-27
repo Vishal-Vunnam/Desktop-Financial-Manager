@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  plaidItems   PlaidItem[]
+  budgets      Budget[]
+  alerts       Alert[]
+  insightLogs  InsightLog[]
+
+  @@map("users")
+}
+
+model PlaidItem {
+  id                 String       @id @default(cuid())
+  userId             String
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plaidItemId        String       @unique
+  encryptedToken     String
+  encryptionIv       String
+  encryptionTag      String
+  institutionId      String
+  institutionName    String
+  consentExpiresAt   DateTime?
+  lastSyncedAt       DateTime?
+  transactionsCursor String?
+  webhookUrl         String?
+  status             ItemStatus   @default(ACTIVE)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  accounts           Account[]
+
+  @@map("plaid_items")
+}
+
+enum ItemStatus {
+  ACTIVE
+  LOGIN_REQUIRED
+  ERROR
+  PENDING_EXPIRATION
+}
+
+model Account {
+  id                     String        @id @default(cuid())
+  plaidItemId            String
+  plaidItem              PlaidItem     @relation(fields: [plaidItemId], references: [id], onDelete: Cascade)
+  plaidAccountId         String        @unique
+  name                   String
+  officialName           String?
+  type                   AccountType
+  subtype                String?
+  currency               String        @default("USD")
+  currentBalanceCents    Int?
+  availableBalanceCents  Int?
+  limitCents             Int?
+  isoCurrencyCode        String?
+  rawData                Json?
+  lastUpdatedAt          DateTime?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  transactions           Transaction[]
+
+  @@index([plaidItemId])
+  @@map("accounts")
+}
+
+enum AccountType {
+  DEPOSITORY
+  INVESTMENT
+  CREDIT
+  LOAN
+  OTHER
+}
+
+model Transaction {
+  id                  String    @id @default(cuid())
+  accountId           String
+  account             Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  plaidTransactionId  String    @unique
+  amountCents         Int
+  currency            String    @default("USD")
+  date                DateTime  @db.Date
+  name                String
+  merchantName        String?
+  category            String[]
+  personalCategory    String?
+  pending             Boolean   @default(false)
+  rawData             Json
+  notes               String?
+  isSubscription      Boolean   @default(false)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([accountId, date])
+  @@index([date])
+  @@index([isSubscription])
+  @@map("transactions")
+}
+
+model Budget {
+  id                     String           @id @default(cuid())
+  userId                 String
+  user                   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category               String
+  limitCents             Int
+  periodStart            DateTime         @db.Date
+  periodEnd              DateTime         @db.Date
+  isActive               Boolean          @default(true)
+  alertEnabled           Boolean          @default(true)
+  alertState             BudgetAlertState @default(NORMAL)
+  lastAlertStateChangedAt DateTime?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  @@map("budgets")
+}
+
+enum BudgetAlertState {
+  NORMAL
+  WARNING
+  CRITICAL
+}
+
+model Alert {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type            AlertType
+  thresholdValue  Int
+  isActive        Boolean     @default(true)
+  lastTriggeredAt DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@map("alerts")
+}
+
+enum AlertType {
+  CREDIT_UTILIZATION_PERCENT
+  BALANCE_BELOW_CENTS
+  LARGE_TRANSACTION_CENTS
+  BUDGET_PERCENT
+  SUBSCRIPTION_DETECTED
+}
+
+model InsightLog {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekEnding   DateTime  @db.Date
+  inputSummary Json
+  insightText  String
+  model        String
+  createdAt    DateTime  @default(now())
+
+  @@map("insight_logs")
+}
